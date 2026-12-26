@@ -1,5 +1,21 @@
+import subprocess
 import matplotlib.pyplot as plt
 import numpy as np
+
+
+def fetch_oeis_counts():
+    url = "https://oeis.org/A005186/b005186.txt"
+    counts = {}
+    table = subprocess.check_output(["curl", "-fsSL", "--max-time", "20", url])
+    for line in table.splitlines():
+        data = line.partition(b"#")[0].strip()
+        if data:
+            level, count = map(int, data.split())
+            counts[level] = count
+    if counts.get(0) != 1 or len(counts) < 2 or min(counts.values()) <= 0:
+        raise ValueError("Invalid OEIS A005186 table")
+    levels = sorted(counts)
+    return np.array(levels), np.array([counts[k] for k in levels], dtype=float)
 
 
 def inverse_collatz(n: int) -> set[int]:
@@ -79,3 +95,26 @@ if len(levels) >= 2:
         print("Saved plot to observed_vs_predicted.png")
     else:
         plt.show()
+
+    try:
+        oeis_levels, oeis_counts = fetch_oeis_counts()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"Skipping OEIS comparison: {error}")
+    else:
+        curve_levels = np.linspace(oeis_levels[0], oeis_levels[-1], 1000)
+        predicted_counts = np.exp(slope * curve_levels + intercept)
+        fig, ax = plt.subplots(figsize=(9, 5))
+        ax.plot(oeis_levels, oeis_counts, "o", markersize=4,
+                markerfacecolor="none", label="OEIS A005186")
+        ax.plot(curve_levels, predicted_counts, color="tab:orange", label=fit_label)
+        ax.axvline(max_k, color="gray", linestyle="--", label=f"Fit ends at k = {max_k}")
+        ax.set(xlabel="Level (k)", ylabel="Node count",
+               title="Inverse Collatz tree: exponential fit vs. OEIS A005186")
+        ax.legend()
+        ax.grid(alpha=0.3)
+        fig.tight_layout()
+        if plt.get_backend().lower() == "agg":
+            fig.savefig("oeis_vs_predicted.png", dpi=150)
+            print("Saved plot to oeis_vs_predicted.png")
+        else:
+            plt.show()
